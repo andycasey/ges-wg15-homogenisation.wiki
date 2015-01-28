@@ -24,12 +24,11 @@ WG_filenames = glob("GES_*_WG*_Recommended.fits")
 The variable `WG_filenames` now contains a list of all the WG files.
 ````
 print WG_filenames
-
-['/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG10_Recommended.fits',
-'/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG11_Recommended.fits',
-'/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG12_Recommended.fits',
-'/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG13_Recommended.fits',
-'/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG14_Recommended.fits']
+> ['/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG10_Recommended.fits',
+>  '/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG11_Recommended.fits',
+>  '/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG12_Recommended.fits',
+>  '/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG13_Recommended.fits',
+>  '/Users/arc/research/ges/homogenisation/data/GES_iDR2iDR3_WG14_Recommended.fits']
 ````
 
 Let's ingest them into our data release and perform some basic validation checks on the data:
@@ -49,11 +48,11 @@ for wg in ("WG10", "WG11", "WG12", "WG13", "WG14"):
 
 Returns:
 ````
-Number of OK results in WG10 is 15603
-Number of OK results in WG11 is 2009
-Number of OK results in WG12 is 4991
-Number of OK results in WG13 is 126
-Number of OK results in WG14 is 0
+> Number of OK results in WG10 is 15603
+> Number of OK results in WG11 is 2009
+> Number of OK results in WG12 is 4991
+> Number of OK results in WG13 is 126
+> Number of OK results in WG14 is 0
 ````
 
 **[TODO] Find out where the master CNAME list is and show how to compare the number of rows in each WG against it.**
@@ -62,24 +61,83 @@ Number of OK results in WG14 is 0
 
 Before we combine all the data together, we might want to create tables containing rows from different WG files. The SkyMapper stars are one example. Here's how we do that:
 
-### Find all SkyMapper stars in the data release and write them to a FITS file:
+### Create a file with all the SkyMapper stars in it from any WGs
 ````
 # This query will find rows that have an 'OBJECT' name starting with 'U_skm_'
-In [14]: skymapper_stars = iDR4.select(filter_rows="row['OBJECT'].startswith('U_skm_')")
+skymapper_stars = iDR4.select(filter_rows="row['OBJECT'].startswith('U_skm_')")
 
 # Let's check that we only have SkyMapper stars in this table.
-In [15]: skymapper_stars["OBJECT"]
-Out[15]: 
-<Column name='OBJECT' unit=None format=None description=None>
-array(['U_skm_2655_23_82', 'U_skm_2769_27_28', 'U_skm_3165_1_165',
-       'U_skm_3073_29_28', 'U_skm_3168_12_10', 'U_skm_678_13_713',
-       'U_skm_2485_13_19', 'U_skm_2485_25_16', 'U_skm_837_3_695 ',
-       'U_skm_988_1_1107', 'U_skm_837_23_718', 'U_skm_2726_26_14',
-       'U_skm_2728_5_177', 'U_skm_2617_7_181', 'U_skm_2621_7_115',
-       'U_skm_2507_22_29'], 
-      dtype='|S16')
+print skymapper_stars["OBJECT"]
+> <Column name='OBJECT' unit=None format=None description=None>
+> array(['U_skm_2655_23_82', 'U_skm_2769_27_28', 'U_skm_3165_1_165',
+>        'U_skm_3073_29_28', 'U_skm_3168_12_10', 'U_skm_678_13_713',
+>        'U_skm_2485_13_19', 'U_skm_2485_25_16', 'U_skm_837_3_695 ',
+>        'U_skm_988_1_1107', 'U_skm_837_23_718', 'U_skm_2726_26_14',
+>        'U_skm_2728_5_177', 'U_skm_2617_7_181', 'U_skm_2621_7_115',
+>        'U_skm_2507_22_29'], 
+>       dtype='|S16')
 
 # Now let's write the table to a FITS file:
-In [16]: skymapper_stars.write("iDR4_skymapper_stars.fits")
+skymapper_stars.write("iDR4_skymapper_stars.fits")
 ````
 
+### Create a file with all stars from two working groups
+
+````
+# We can select rows from multiple working groups
+all_stars_in_wg10_or_wg11 = iDR4.select(working_groups=["WG10", "WG11"])
+
+# And write these rows to a new filename.
+all_stars_in_wg10_or_wg11.write("all_stars_in_wg10_or_wg11.fits")
+````
+
+### Create a file with just the stars common to two working groups
+
+````
+# This query will create a table with all of the stars common to two working groups.
+# Stars are defined by their CNAME, so we will match on that.
+
+# Note that this is the same query as above, but here we are using the match_by flag
+# as well.
+common_stars_in_wg10_and_wg11 = iDR4.select(working_groups=["WG10", "WG11"], match_by=["CNAME"])
+
+# And write these rows to a new filename.
+common_stars_in_wg10_and_wg11.write("common_stars_in_wg10_and_wg11.fits")
+````
+
+## Delete unnecessary rows
+
+There are a few instances where we need to remove rows from certain WG files before combining the data together. Here's how we would remove the SkyMapper stars by using a `homogenisation.rules.DeleteRowsRule`:
+
+````
+# Although SkyMapper stars are only in WG11 (or at least, should only be in WG11!), let's apply this rule to all of the WGs
+delete_skymapper_stars = homogenisation.rules.DeleteRowsRule(
+    apply_to=("wg10", "wg11", "wg12", "wg13", "wg14"),
+    filter_rows="row['OBJECT'].startswith('U_skm_')")
+
+# Now that we have created this rule, let's apply it to the data.
+rows_affected = iDR4.apply_rule(delete_skymapper_stars) # That's it! :)
+````
+
+And here's how we would delete the benchmark spectra from everything except WG11:
+````
+# This rule will apply to everything except WG11
+delete_benchmarks = homogenisation.rules.DeleteRowsRule(
+    apply_to=("wg10", "wg12", "wg13", "wg14"),
+    filter_rows="row['TARGET'] in BENCHMARKS")
+
+# Above we just said "is the target name a benchmark?", but we need to give some information about what we consider is a benchmark. Here's how we do that:
+delete_benchmarks._default_env["BENCHMARKS"] = ["Solar", "HD140283", ... ]
+
+# Now that we have created this rule, let's apply it to the data.
+rows_affected = iDR4.apply_rule(delete_benchmarks) # That's it! :)
+````
+
+## Updating columns between WG files
+
+### Propagate unique flags
+### Rename cluster targets
+
+
+## Removing multiple entries for a star
+## Combining the data
