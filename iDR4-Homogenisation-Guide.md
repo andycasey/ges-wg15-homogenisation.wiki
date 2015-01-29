@@ -135,9 +135,56 @@ rows_affected = iDR4.apply_rule(delete_benchmarks) # That's it! :)
 
 ## Updating columns between WG files
 
-### Propagate unique flags
-### Rename cluster targets
+One of the necessary steps will be to update columns (often in some complicated way) using data from another WG results
 
+### Propagate unique flags
+
+The obvious example is to take the flags from WG14 and apply them to all of the other working groups. The `homogenisation.rules.UpdateColumnsRule` allows us to set where the rule should ``apply_to``, and we can set some complex rules for which columns should be updated. The ``columns`` rule here is quite complex, but it is just to ensure that we do not end up having duplicate flags.
+
+````
+# Set up the rule.
+propagate_flags = homogenisation.rules.UpdateColumnsRule(
+    apply_to=("WG10", "WG11", "WG12", "WG13"),
+    columns={
+        "TECH": "'|'.join(set(map(str.strip, [row['TO_TECH'], row['FROM_TECH']]))).strip('|')"
+    },
+    match_by=["CNAME"],
+    apply_from="WG14")
+
+# Apply it!
+rows_affected = iDR4.apply_rule(propagate_flags)
+````
+
+
+### Rename cluster targets (e.g., Br 81)
+
+````
+# This rule finds stars with TARGETs that start with "Br81/" (e.g., "Br81/181171") and rename the TARGET column to just "Br81".
+rename_br81_targets = homogenisation.rules.UpdateColumnsRule(
+    apply_to=("wg10", "wg11", "wg12", "wg13", "wg14"),
+    columns={
+        "TARGET": "Br81"
+    },
+    filter_rows="row['TARGET'].startswith('Br81/')")
+
+# Apply the rule!
+rows_affected = iDR4.apply_rule(rename_br81_targets)
+````
 
 ## Removing multiple entries for a star
+Let's say we wanted to remove duplicate entries for a given star (e.g., the benchmarks). We can create a rule to 'group' stars together, sort them by some columns (e.g., S/N), then remove the duplicate rows. Here's how we would remove the duplicates from WG11:
+
+````
+# Create a rule that will group stars with the same CNAME, sort them descending by S/N ratio
+# This means for duplicate CNAME rows we will keep the row with the highest S/N ratio.
+remove_benchmarks = homogenisation.rules.DeleteDuplicateRowsRule(
+    group_by=["CNAME"],
+    sort_by=["SNR"],
+    order="desc",
+    apply_to=("wg11", ))
+
+# Apply the rule!
+rows_affected = iDR4.apply_rule(remove_benchmarks)
+````
+
 ## Combining the data
