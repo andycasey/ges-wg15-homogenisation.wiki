@@ -187,4 +187,27 @@ remove_benchmarks = homogenisation.rules.DeleteDuplicateRowsRule(
 rows_affected = iDR4.apply_rule(remove_benchmarks)
 ````
 
+## Removing rows if they exist in a different WG (e.g., prefer WG11 results over WG10)
+
+**[TODO] We will need more examples of this type of operation**
+````
+# Let's make a list of star CNAMEs that are in WG11
+# (We will supply this information to the '_env' as before.
+wg11_cnames = iDR4.select("WG11")["CNAME"]
+
+# Create the rule, and set the 'WG11' value in the rule 'environment'
+delete_stars_in_wg10_that_are_in_wg11_too = homogenisation.rules.DeleteRowsRule(
+    apply_to="WG10",
+    filter_rows="row['CNAME'] in WG11")
+delete_stars_in_wg10_that_are_in_wg11_too._default_env["WG11"] = wg11_cnames
+
+# Apply the rule!
+rows_affected = iDR4.apply_rule(delete_stars_in_wg10_that_are_in_wg11_too)
+````
 ## Combining the data
+
+Once all the rules are applied, creating the combined data set and writing it to file is easy:
+````
+combined_results = iDR4.combine()
+combined_results.write("iDR4_test_run_WG15_Recommended.fits")
+````
